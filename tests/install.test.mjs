@@ -50,3 +50,17 @@ test('unsupported toolbar is rejected before any existing code is changed',t=>{
   assert.equal(readFileSync(join(tabs,'main.js'),'utf8'),'custom toolbar');
   assert.equal(existsSync(join(root,'mods','sakwa')),false);
 });
+test('toolbar option installs the standalone button mod and backs up an existing one',t=>{
+  const root=home(t);
+  assert.equal(install({appHome:root}).toolbarMod,null);
+  assert.equal(existsSync(join(root,'mods','sakwa-toolbar')),false);
+  const first=install({appHome:root,toolbar:true});
+  assert.match(readFileSync(join(first.toolbarMod,'main.js'),'utf8'),/class SakwaToolbar/);
+  assert.equal(readFileSync(join(first.toolbarMod,'navigation.js'),'utf8'),readFileSync(join(first.mod,'navigation.js'),'utf8'));
+  assert.equal(existsSync(join(first.toolbarMod,'gpui-kit.d.ts')),false);
+  writeFileSync(join(first.toolbarMod,'main.js'),'old toolbar');
+  const second=install({appHome:root,toolbar:true});
+  assert.equal(readFileSync(join(second.toolbarBackup,'main.js'),'utf8'),'old toolbar');
+  const cli=spawnSync(process.execPath,['scripts/install.mjs','--app-home',join(root,'cli home'),'--toolbar'],{encoding:'utf8'});
+  assert.equal(cli.status,0,cli.stderr);assert.match(cli.stdout,/Installed Sakwa toolbar/);
+});

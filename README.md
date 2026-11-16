@@ -124,6 +124,30 @@ the current tab, then one opened from that tab; remaining ties prefer the most
 recently opened view. There is no navigation picker. The multi-agent recipient
 picker is independent and remains available when sending.
 
+### Standalone toolbar button
+
+Layouts without a personal `panelButton` toolbar can use the standalone
+`sakwa-toolbar` mod instead. Install it alongside Sakwa:
+
+```sh
+node scripts/install.mjs --toolbar
+```
+
+It is copied to `mods/sakwa-toolbar` (an existing copy is backed up first). The
+installer never edits layouts, so place it yourself as a block, for example in
+a row beside the tab bar:
+
+```json
+{ "id": "sakwa-toolbar-button", "type": "block", "size": { "px": 84 },
+  "content": { "mod": "sakwa-toolbar", "props": { "bar": true } } }
+```
+
+`"bar": true` paints the theme's chrome background and a bottom border so the
+button blends into a tab bar; without it the block draws only the button. It
+behaves exactly like the integrated button above, reads the layout when clicked,
+and reports navigation problems through a native toast. Its `navigation.js` is a
+copy of `mods/sakwa/navigation.js`; the tests keep the two identical.
+
 ## Saving and recovery
 
 The source of truth is an append-only directory:

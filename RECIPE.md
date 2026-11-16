@@ -56,6 +56,8 @@ view. Clicking with the detached note focused flushes pending text, returns to
 its source tab/sidebar and closes only that view. Prefer focused, current-tab,
 source-tab and then most recently opened views. Missing source contexts leave
 the note open with an explanation. No navigation picker.
+A standalone sakwa-toolbar mod offers the same button for any layout: placed
+by the user as a block, bar:true adds tab-bar chrome, state is read on click.
 
 ## Built from
 
@@ -87,6 +89,7 @@ files, exclude generated type/config files, back up replaced mod files under
 data/sakwa-install-backups, and preserve notes and personal layouts. Optional
 --tabs targets only a supported personal panelButton toolbar, with backup and
 compatibility checks. Refuse shipped toolbar mods. Do not silently add shortcuts.
+--toolbar also copies mods/sakwa-toolbar (with backup) and never edits layouts.
 
 Sakwa is Apache-2.0 licensed. Preserve LICENSE, NOTICE, THIRD_PARTY_NOTICES.md
 and the bundled Lucide notices. Promotional art belongs to the same illustrated
