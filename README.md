@@ -149,8 +149,10 @@ Keep an editor open and resolve any storage-error notifications before closing i
 **whole Herdr app home** to include both recovery stores and history.
 
 Concurrent windows write separate revisions. Neither overwrites the other's
-text. A warning reports when multiple versions exist; recovery snapshots retain
-each full version in the data directory. There is no History control. A focused
+text. When a note has several versions, a panel above the editor lists them by time.
+Select one to read or edit it: edits continue only that version, and the others stay.
+**Keep the version shown** settles the note on the text in the editor. The versions
+you didn't keep remain in the data directory. There is no History control. A focused
 editor keeps the text being edited until you switch context or choose a version.
 Other copies refresh after changes in this window and every ten seconds for
 other windows. This is local storage, including for remote terminal contexts;

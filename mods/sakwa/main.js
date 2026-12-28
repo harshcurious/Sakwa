@@ -11,6 +11,11 @@ import { openNote, sendNote } from './presentation.js';
 import { returnNoteToSidebar } from './navigation.js';
 import { text, button, popover, row, contextGroup } from './ui.js';
 
+const SCOPES=['tab','space','global'];
+// Healthy writes take milliseconds. A younger draft belongs to a copy that is still
+// saving it; recovering it here would write a second version of the same edit.
+const ORPHAN_AGE=5000;
+
 export default class Sakwa extends View {
   init(initial,cx) {
     initial={...initial,...props()};
@@ -18,7 +23,7 @@ export default class Sakwa extends View {
     this.seenNotices=new Set();
     this.framed=initial?.role==='sidebar'||initial?.role!=='pane'&&!initial?.pane&&!initial?.overlay;
     this.scope='tab';this.pinned=validContext(initial?.context)?initial.context:null;
-    this.current=null;this.baseIds=[];this.loaded=false;this.busy=false;this.panel=null;
+    this.current=null;this.baseIds=[];this.heads=[];this.shownHead=null;this.shown=new Map();this.loaded=false;this.busy=false;this.panel=null;
     this.journal=createJournal(fileAdapter());
     this.recovery=createRecovery(()=>shared('sakwa.recovery.v1'),value=>setShared('sakwa.recovery.v1',value),revisionId(),id=>this.journal.has(id));
     const t=theme();
@@ -69,17 +74,43 @@ export default class Sakwa extends View {
       this.pinned=natural&&contextKey(natural)===contextKey(selection.context)?null:selection.context;
     }
     const next=this.desired();
-    if(!next){this.current=null;this.setText('');return;}
+    if(!next){this.current=null;this.heads=[];this.shownHead=null;this.setText('');return;}
     const key=contextKey(next),changed=!this.current || contextKey(this.current)!==key;
     const note=this.note(key),draft=this.book?.get(key);
-    const ids=draft?[draft.id]:(note?.heads.map(h=>h.id)||[]);
-    const signature=JSON.stringify(ids.slice().sort());
-    if(changed || !this.editing && signature!==JSON.stringify(this.baseIds.slice().sort())) {
-      this.setText(draft?.text ?? note?.text ?? '');this.baseIds=ids;
+    // Edits continue only the version on screen; the others stay until one is kept.
+    this.heads=note?.heads||[];
+    const from=changed?this.shown.get(key):this.baseIds[0];
+    const head=draft?this.heads.find(h=>draft.parents.includes(h.id)):this.version(this.heads,from);
+    const ids=draft?[draft.id]:head?[head.id]:[];
+    if(changed || !this.editing && ids[0]!==this.baseIds[0]) {
+      this.setText(draft?.text ?? head?.text ?? '');this.baseIds=ids;
     }
+    if(head||changed)this.shownHead=head?.id??null;
+    this.shown.set(key,this.baseIds[0]);
     this.current=next;
     this.publishView();
     this.reportWarnings();
+  }
+  // The version that continues `from`, else the newest.
+  version(heads,from) {
+    if(heads.length<2||!from)return heads[0];
+    return heads.find(h=>h.id===from)||heads.find(h=>this.journal.descends(h.id,from))||heads[0];
+  }
+  showVersion(key,id,cx) {
+    this.work(cx,async()=>{
+      await this.book.flush();
+      if(!this.current||contextKey(this.current)!==key||this.book.get(key))return;
+      const head=this.note(key)?.heads.find(h=>h.id===id);if(!head)return;
+      this.setText(head.text);this.baseIds=[id];this.sync();
+    });
+  }
+  keepVersion(key,ids,cx) {
+    if(!this.book||!this.current||contextKey(this.current)!==key)return;
+    // Only versions that were on screen are resolved; one arriving later stays.
+    const value=this.editor.value();
+    const record=this.book.edit(this.current,value,[...new Set([...ids,...this.baseIds])],{resolve:true});
+    this.baseIds=[record.id];this.displayedText=value;
+    this.save(cx);cx.notify();
   }
   notice(body,level='error',deduplicate=false) {
     const key=`${level}:${body}`;
@@ -90,8 +121,7 @@ export default class Sakwa extends View {
   reportWarnings() {
     for(const warning of [this.sharedRecoveryError,this.book?.recoveryError].filter(Boolean))this.notice(warning,'warning',true);
     if(this.journal.errors.length)this.notice(`${this.journal.errors.length} unreadable recovery files preserved in data/sakwa/revisions.`,'warning',true);
-    const note=this.current?this.note(contextKey(this.current)):null;
-    if(note?.heads.length>1)this.notice(`${note.heads.length} concurrent versions of ${this.current.label} preserved in recovery files.`,'warning',true);
+    if(this.heads.length>1)this.notice(`${this.current.label} has ${this.heads.length} versions. Open the note to choose which to keep.`,'warning',true);
   }
   publishView() {
     if(this.framed||!this.current||this.contextProps.overlay)return;
@@ -164,7 +194,7 @@ export default class Sakwa extends View {
       try {
         const previousError=this.loadError;await this.journal.load();this.loaded=true;
         if(this.book) {
-          try { this.book.recover(this.recovery.load());this.sharedRecoveryError=null; }
+          try { this.book.recover(this.recovery.load().filter(r=>Date.now()-r.at>=ORPHAN_AGE));this.sharedRecoveryError=null; }
           catch(e) { this.sharedRecoveryError=e.message; }
         }
         if(this.book?.pending().length)await this.book.flush();
@@ -226,8 +256,16 @@ export default class Sakwa extends View {
         .when(!notes.length,e=>e.child(text('No saved notes yet.',true)))
         .children(notes.map(n=>v_flex().p(8).gap(4).rounded(6).bg(t.chrome)
           .child(button(`note-${n.id}`,`${n.context.scope.toUpperCase()} · ${n.context.label}`,(_e,cx)=>this.chooseNote(n,cx)))
-          .child(text(`${contextStatus(n.context,spaces(),machines())} · ${n.context.machine||'this computer'} · ${new Date(n.at).toLocaleString()}`,true))
+          .child(text(`${contextStatus(n.context,spaces(),machines())} · ${n.context.machine||'this computer'} · ${new Date(n.at).toLocaleString()}${n.heads.length>1?` · ${n.heads.length} versions`:''}`,true))
           .child(text(n.text.replace(/\n/g,' ').slice(0,120)||'(empty note)',true).truncate()))));
+  }
+  versions(key) {
+    const t=theme(),ids=this.heads.map(h=>h.id);
+    return v_flex().id('note-versions').flex_none().p(8).gap(6).rounded(6).border_1().border_color(t.border).bg(t.chrome)
+      .child(text(`This note has ${ids.length} versions. Choose one to keep.`))
+      .child(row().children(this.heads.map((h,i)=>button(`version-${h.id}`,`${i+1} · ${new Date(h.at).toLocaleString()}`,
+        (_e,cx)=>this.showVersion(key,h.id,cx),{active:h.id===this.shownHead,tooltip:h.text.replace(/\n/g,' ').slice(0,120)||'(empty note)'}))))
+      .child(row().child(button('keep-version','Keep the version shown',(_e,cx)=>this.keepVersion(key,ids,cx))));
   }
   render(cx) {
     // Schedule retained input changes outside render, as required by GPUI.
@@ -268,6 +306,7 @@ export default class Sakwa extends View {
         },()=>v_flex().gap(4).when(!candidates.length,e=>e.child(text('No live agents in this note context.',true)))
           .children(candidates.map(a=>button(`send-${a.address}`,`${a.name} · ${a.address}`,(_e,cx)=>this.send(a.address,cx),{disabled:this.busy}))),
         {disabled:!ready||this.busy||!this.editor.value().trim(),icon:'send',iconOnly:!labels,tooltip:candidates.length?'Send the full note to an agent':'No live agents in this note context'})))
+      .when(ready&&this.heads.length>1,e=>e.child(this.versions(currentKey)))
       .child(v_flex().id('note-editor').flex_1().min_h(0).min_w(0)
         .when(ready,e=>e.child(Editor.new(this.editor).size_full().min_h(0).min_w(0)
           .px(2).py(4).rounded(8).border_1().border_color(t.border).bg(t.background).text_color(t.foreground).text_size(13))));

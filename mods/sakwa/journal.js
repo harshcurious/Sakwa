@@ -56,6 +56,16 @@ export function createJournal(io) {
     history(key) {
       return [...records.values()].filter(r=>r.key === key).sort((a,b)=>b.at-a.at || b.id.localeCompare(a.id));
     },
+    descends(id,ancestor) {
+      const seen=new Set(),stack=[id];
+      while(stack.length) {
+        const current=stack.pop();
+        if(current===ancestor)return true;
+        if(seen.has(current))continue;
+        seen.add(current);stack.push(...(records.get(current)?.parents||[]));
+      }
+      return false;
+    },
     notes() {
       const keys = new Set([...records.values()].map(r=>r.key));
       return [...keys].map(key=>{

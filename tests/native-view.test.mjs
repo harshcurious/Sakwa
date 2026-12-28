@@ -186,3 +186,42 @@ test('scoped send uses picker for multiple agents and retains note after send',a
   assert.equal(state.sent[0][3],'t8');assert.equal(state.sent[0][4],'A full note');
   assert.equal(view.editor.value(),'A full note');
 });
+async function conflicted(t) {
+  const f=await fixture(t),{view,cx}=f;
+  view.selectScope('global',cx);
+  const context=view.current,base=await view.journal.append(context,'base',[]);
+  const mine=await view.journal.append(context,'mine',[base.id]);view.sync();
+  assert.equal(view.editor.value(),'mine');
+  await new Promise(r=>setTimeout(r,3));
+  const theirs=await view.journal.append(context,'theirs',[base.id]);view.sync();
+  return {...f,mine,theirs,heads:()=>view.journal.notes()[0].heads.map(h=>h.text).sort()};
+}
+test('typing in a note with two versions continues the shown one and keeps the other',async t=>{
+  const {view,cx,heads}=await conflicted(t);
+  assert.equal(view.editor.value(),'mine','a newer version must not replace the text on screen');
+  view.editor.set_value('mine, edited');await until(()=>!view.book.pending().length&&!view.saving);
+  view.editor.set_value('mine, edited twice');await until(()=>!view.book.pending().length&&!view.saving);
+  assert.deepEqual(heads(),['mine, edited twice','theirs']);
+  view.selectScope('tab',cx);view.selectScope('global',cx);
+  assert.equal(view.editor.value(),'mine, edited twice');
+});
+test('versions can be viewed, edited and kept; keeping one settles the note without deleting text',async t=>{
+  const {view,cx,theirs,heads}=await conflicted(t);
+  const find=id=>nodes(view.render(cx)).find(n=>n.options.id===id);
+  view.editor.set_value('mine, unsaved');
+  find(`version-${theirs.id}`).handlers.on_click({},cx);
+  await until(()=>view.editor.value()==='theirs');
+  assert.equal(view.shownHead,theirs.id);assert.deepEqual(heads(),['mine, unsaved','theirs']);
+  view.editor.set_value('theirs, edited');await until(()=>!view.book.pending().length&&!view.saving);
+  assert.deepEqual(heads(),['mine, unsaved','theirs, edited']);
+  find('keep-version').handlers.on_click({},cx);await until(()=>!view.book.pending().length&&!view.saving);
+  assert.deepEqual(heads(),['theirs, edited']);assert.equal(find('note-versions'),undefined);
+  assert.ok(view.journal.history(contextKey(view.current)).some(r=>r.text==='mine, unsaved'));
+});
+test('keeping a version leaves one that arrived after the panel was drawn',async t=>{
+  const {view,cx,mine,heads}=await conflicted(t);
+  const keep=nodes(view.render(cx)).find(n=>n.options.id==='keep-version');
+  await view.journal.append(view.current,'late',[mine.id]);
+  keep.handlers.on_click({},cx);await until(()=>!view.book.pending().length&&!view.saving);
+  assert.deepEqual(heads(),['late','mine']);
+});
