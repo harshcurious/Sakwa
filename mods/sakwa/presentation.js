@@ -2,14 +2,14 @@ import { recipients } from './context.js';
 import { sidebarRoute } from './navigation.js';
 
 export function openNote(run,place,context,focus,panes,sidebarLayout=null) {
-  if (!context) throw Error('Select a note first');
+  // Without a pinned context the new view shows the source tab's three notes.
   const origin=sidebarRoute(sidebarLayout)?.container;
   const hideOrigin=()=>{if(origin)run('layout.hide',{id:origin});};
-  const props = {context:{...context},role:'pane',source:{space:focus?.space,tab:focus?.tab,pane:focus?.pane??null},
+  const props = {...(context?{context:{...context}}:{}),role:'pane',source:{space:focus?.space,tab:focus?.tab,pane:focus?.pane??null},
     opening:{place,panes:panes.map(p=>p.pane),tabs:[...new Set(panes.map(p=>p.tab))]}};
   if (place === 'tab') {
     if (!focus?.space) throw Error('Select a space before opening a tab');
-    run('tab.new',{name:`Sakwa · ${context.label}`,space:focus.space,mod:'sakwa',props});
+    run('tab.new',{name:context?`Sakwa · ${context.label}`:'Sakwa',space:focus.space,mod:'sakwa',props});
     hideOrigin();
     return;
   }

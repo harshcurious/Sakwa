@@ -60,31 +60,27 @@ splits use Herdr's own pane management, so personal layouts remain in control.
 ## Use
 
 Notes use a native Markdown source editor with syntax highlighting and wrapped
-lines. Markdown is saved and sent exactly as typed. In Herdr 0.1.12, click the note
-after selecting Tab / Space / Global to resume typing: the editor API does not
-expose programmatic focus or cursor placement.
+lines. Markdown is saved and sent exactly as typed.
 
-- **Tab / Space / Global** is a single context selector; the current scope stays
-  highlighted. The sidebar follows your selected tab or space. Global means this
-  local Herdr installation. Hover the selector to see the context's name.
+- **Tab, Space and Global** notes are stacked and always visible, each a third of
+  the height. The first two follow your selected tab and space. Global means this
+  local Herdr installation. A note pinned from All notes, or opened in its own pane,
+  is shown alone; **Show current notes** brings the three back.
 - Type freely: autosave runs quietly after each edit. Errors and delivery results
   use native Herdr toasts outside the note layout, so notifications never resize
   the editor or reserve empty footer space. Errors retain the draft and retry
   every three seconds; repeated automatic failures are deduplicated.
-- **Open ▾ → New tab / Beside / Below** opens another editor pinned to the original
-  note. Changing tabs does not change a pinned note. The source sidebar hides
-  after opening the detached editor.
-- **Send to agent**, beside All notes above the editor, uses live agents in the note's original tab, space, or all
+- **Open ▾ → New tab / Beside / Below** opens all three notes outside the sidebar.
+  They stay on the tab and space they were opened from. A note shown alone opens
+  alone. The source sidebar hides after opening.
+- **Send to agent**, above each note, uses live agents in the note's original tab, space, or all
   contexts for Global. One agent receives directly; several open a picker.
   No agents shows an explanation. The note stays intact after sending.
-- **All notes** (the archive icon beside the context selector in every view)
+- **All notes** (the archive icon at the top of every view)
   searches saved notes, including notes from closed tabs and spaces.
   Contexts are marked **active**, **archived**, or **unavailable** (for a disconnected
   or still-loading machine). Opening an archived note pins it for editing.
 
-The context selector groups native `Button` controls with exactly one selected;
-the selected button has a raised background, fine border and stronger text. Its
-border space is always reserved, so selection does not move the layout.
 The sidebar has a native rounded frame. Editors opened
 as tabs or split panes are flat and use Herdr's pane frame, without the Sakwa
 header or Open action. The sidebar header's Open icon offers New tab, Beside,

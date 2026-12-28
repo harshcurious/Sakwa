@@ -29,20 +29,38 @@ async function until(condition) {
   assert.fail('Native view operation did not complete');
 }
 function nodes(root) {return [root,...(root.nodes||[]).filter(n=>typeof n==='object'&&n).flatMap(nodes)];}
-test('context group marks current scope including pinned notes and switches on selection',async t=>{
+const settled=view=>until(()=>!view.book.pending().length&&!view.saving);
+const slotOf=(view,scope)=>view.slots.find(s=>s.scope===scope);
+const editors=tree=>tree.filter(n=>n.type==='editor').length;
+test('tab, space and global notes are all shown and save independently',async t=>{
+  const {view,state,cx}=await fixture(t);
+  let tree=nodes(view.render(cx));
+  assert.deepEqual(tree.filter(n=>/^note-(tab|space|global)$/.test(n.options.id)).map(n=>n.options.id),['note-tab','note-space','note-global']);
+  assert.equal(editors(tree),3);
+  for(const scope of ['tab','space','global'])slotOf(view,scope).editor.set_value(`${scope} text`);
+  await settled(view);
+  assert.deepEqual(view.journal.notes().map(n=>[n.context.scope,n.text]).sort(),[['global','global text'],['space','space text'],['tab','tab text']]);
+  state.focus={space:'s1',tab:'t2',pane:null};view.sync();
+  assert.deepEqual(view.slots.map(s=>s.editor.value()),['','space text','global text']);
+  assert.equal(editors(nodes(view.render(cx))),3);
+});
+test('a pinned note is shown alone until current notes are requested',async t=>{
   const context={scope:'space',machine:null,space:'s1',tab:null,label:'Sheep'};
   const {view,cx}=await fixture(t,{context});
   let tree=nodes(view.render(cx));
-  const group=tree.find(n=>n.options.id==='note-context');assert.equal(group.options.role,'group');
-  assert.equal(tree.find(n=>n.options.id==='scope-space').type,'button');
-  assert.equal(tree.find(n=>n.options.id==='scope-space').options.selected,true);
-  const tab=tree.find(n=>n.options.id==='scope-tab');tab.handlers.on_click({},cx);
+  assert.equal(editors(tree),1);assert.ok(tree.some(n=>n.options.id==='note-space'));
+  tree.find(n=>n.options.id==='show-current').handlers.on_click({},cx);
   tree=nodes(view.render(cx));
-  assert.equal(tree.find(n=>n.options.id==='scope-tab').options.selected,true);
-  assert.equal(tree.filter(n=>n.type==='button'&&n.options.selected).length,1);
-  tree.find(n=>n.options.id==='scope-tab').handlers.on_click({},cx);
-  assert.equal(nodes(view.render(cx)).filter(n=>n.type==='button'&&n.options.selected).length,1);
-  assert.equal(tree.some(n=>n.nodes.includes('Sheep / One')),false);
+  assert.equal(editors(tree),3);assert.equal(tree.some(n=>n.options.id==='show-current'),false);
+});
+test('drafts another copy is still saving are left alone; older ones are recovered',async t=>{
+  const {view,state,cx}=await fixture(t);
+  const context={scope:'global',machine:null,space:null,tab:null,label:'Global'};
+  const live=view.journal.revision(context,'still typing',[]);
+  const orphan={...view.journal.revision(context,'left behind',[]),at:Date.now()-60000};
+  state.shared.set('sakwa.recovery.v1',{schema:1,copies:{other:[live,orphan]}});
+  view.refresh(cx);await until(()=>!view.refreshing);
+  assert.deepEqual(view.journal.notes().map(n=>n.text),['left behind']);
 });
 test('Markdown editor preserves notes and context selection without native focus methods',async t=>{
   const {view,cx}=await fixture(t);
@@ -53,11 +71,6 @@ test('Markdown editor preserves notes and context selection without native focus
   view.selectScope('global',cx);assert.equal(view.editor.value(),'');
   view.editor.set_value('Global');await until(()=>!view.book.pending().length);
   view.selectScope('tab',cx);assert.equal(view.editor.value(),markdown);
-  for(const scope of ['space','global','tab','tab']){
-    const option=nodes(view.render(cx)).find(n=>n.options.id==='scope-'+scope);
-    assert.doesNotThrow(()=>option.handlers.on_click({},cx));
-    assert.equal(view.current.scope,scope);
-  }
   const tree=nodes(view.render(cx));
   assert.equal(tree.some(n=>n.type==='textarea'),false);
   assert.ok(tree.some(n=>n.type==='editor'));
@@ -93,19 +106,19 @@ test('top actions adapt labels and toast messages reserve no space in the editor
   const {view,state,cx}=await fixture(t);
   for(const [width,labels] of [[280,false],[700,true]]){
     view.width=width;let tree=nodes(view.render(cx));
-    const tools=nodes(tree.find(n=>n.options.id==='scope-tools'));
-    const all=tools.find(n=>n.options.id==='all-notes'),send=tools.find(n=>n.options.id==='send');
+    const tools=nodes(tree.find(n=>n.options.id==='sakwa-root'));
+    const all=tools.find(n=>n.options.id==='all-notes'),send=tools.find(n=>n.options.id==='send-tab');
     assert.ok(all);assert.ok(send);
     assert.equal(nodes(all).some(n=>n.nodes.includes('All notes')),labels);
     assert.equal(nodes(send.options.trigger).some(n=>n.nodes.includes('Send to agent')),labels);
     assert.equal(tree.some(n=>n.options.id==='copy-note'),false);
     assert.equal(tree.some(n=>n.options.id==='note-status'),false);
-    const editor=tree.find(n=>n.options.id==='note-editor');assert.ok(editor);
+    const editor=tree.find(n=>n.options.id==='note-editor-tab');assert.ok(editor);
     assert.equal(tree.some(n=>n.nodes.includes('Saved')),false);
     view.notice(`Transport error ${width}`,'error');
     tree=nodes(view.render(cx));
     assert.equal(tree.some(n=>n.options.id==='note-status'),false);
-    assert.deepEqual(tree.find(n=>n.options.id==='note-editor').options,editor.options);
+    assert.deepEqual(tree.find(n=>n.options.id==='note-editor-tab').options,editor.options);
   }
   assert.equal(state.notifications.length,2);
 });
@@ -180,11 +193,28 @@ test('scoped send uses picker for multiple agents and retains note after send',a
   const {view,state,cx}=await fixture(t);
   state.agents=[{address:'t7',space:'s1',tab:'t1',app:'codex'},{address:'t8',space:'s1',tab:'t1',app:'claude'}];
   state.terminals=state.agents.map(a=>({...a,state:'live'}));
-  view.editor.set_value('A full note');view.sendClick(cx);
-  assert.equal(view.panel,'recipients');assert.equal(state.sent.length,0);
-  view.send('t8',cx);await until(()=>!view.busy);
+  view.editor.set_value('A full note');view.sendClick(view.active,cx);
+  assert.equal(view.panel,'recipients-tab');assert.equal(state.sent.length,0);
+  view.send(view.active,'t8',cx);await until(()=>!view.busy);
   assert.equal(state.sent[0][3],'t8');assert.equal(state.sent[0][4],'A full note');
   assert.equal(view.editor.value(),'A full note');
+});
+test('an opened view shows all three notes of its source tab, even from another tab or after it closes',async t=>{
+  const {view,state,cx}=await fixture(t,{role:'pane',source:{space:'s1',tab:'t1',pane:'p1'}});
+  slotOf(view,'tab').editor.set_value('from tab one');await settled(view);
+  state.focus={space:'s1',tab:'t2',pane:null};view.sync();
+  assert.equal(slotOf(view,'tab').editor.value(),'from tab one');
+  assert.equal(editors(nodes(view.render(cx))),3);
+  state.spaces[0].tabs.shift();view.sync();
+  assert.equal(slotOf(view,'tab').editor.value(),'from tab one');
+});
+test('Open passes no context for the three notes and the pinned note when one is shown alone',async t=>{
+  const {view,state,cx}=await fixture(t);
+  view.open('tab',cx);
+  view.pinned={scope:'global',machine:null,space:null,tab:null,label:'Global'};view.open('tab',cx);
+  const [all,one]=state.commands.map(c=>c[1]);
+  assert.equal(all.name,'Sakwa');assert.equal(all.props.context,undefined);assert.equal(all.props.source.tab,'t1');
+  assert.equal(one.props.context.scope,'global');
 });
 async function conflicted(t) {
   const f=await fixture(t),{view,cx}=f;
@@ -211,16 +241,16 @@ test('versions can be viewed, edited and kept; keeping one settles the note with
   view.editor.set_value('mine, unsaved');
   find(`version-${theirs.id}`).handlers.on_click({},cx);
   await until(()=>view.editor.value()==='theirs');
-  assert.equal(view.shownHead,theirs.id);assert.deepEqual(heads(),['mine, unsaved','theirs']);
+  assert.equal(view.active.shownHead,theirs.id);assert.deepEqual(heads(),['mine, unsaved','theirs']);
   view.editor.set_value('theirs, edited');await until(()=>!view.book.pending().length&&!view.saving);
   assert.deepEqual(heads(),['mine, unsaved','theirs, edited']);
-  find('keep-version').handlers.on_click({},cx);await until(()=>!view.book.pending().length&&!view.saving);
-  assert.deepEqual(heads(),['theirs, edited']);assert.equal(find('note-versions'),undefined);
+  find('keep-version-global').handlers.on_click({},cx);await until(()=>!view.book.pending().length&&!view.saving);
+  assert.deepEqual(heads(),['theirs, edited']);assert.equal(find('note-versions-global'),undefined);
   assert.ok(view.journal.history(contextKey(view.current)).some(r=>r.text==='mine, unsaved'));
 });
 test('keeping a version leaves one that arrived after the panel was drawn',async t=>{
   const {view,cx,mine,heads}=await conflicted(t);
-  const keep=nodes(view.render(cx)).find(n=>n.options.id==='keep-version');
+  const keep=nodes(view.render(cx)).find(n=>n.options.id==='keep-version-global');
   await view.journal.append(view.current,'late',[mine.id]);
   keep.handlers.on_click({},cx);await until(()=>!view.book.pending().length&&!view.saving);
   assert.deepEqual(heads(),['late','mine']);

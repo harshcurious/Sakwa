@@ -7,31 +7,33 @@ Sakwa keeps notes in Herdr: one for each tab, one for each space, and a global n
 ## What you see
 
 A native notes panel, initially docked on the right at 380px. The sidebar has a
-10px rounded frame, theme border, and a 42px header with Sakwa at the left and an
-Open icon at the right. Header text is 13px; horizontal padding is 14px. Detached
+10px rounded frame, theme border, and a 42px header with Sakwa at the left and
+All notes and Open icons at the right. Header text is 13px; horizontal padding is 14px. Detached
 tabs and panes use Herdr's frame and omit the Sakwa header.
 
-Inside, use 10px padding and 8px gaps. The toolbar starts with Tab / Space / Global,
-an exclusive group of native Buttons in a rounded 7px container. The selected
-button has a raised background, stronger text and an input-colored border;
-reserve border width on every button to avoid movement. Buttons are 26px high.
-All notes and Send to agent follow the selector. At 460px and above they have
-labels; narrower views use Lucide icons and tooltips. The toolbar can wrap.
+Inside, use 10px padding and 10px gaps. Stack the Tab, Space and Global notes at equal
+heights, always visible. Each has a row with its scope in semibold, its context name
+muted and truncated, then Send to agent. A pinned note is
+shown alone with a Show current notes button. At 460px and above All notes and Send
+to agent have labels; narrower views use Lucide icons and tooltips.
 
-The Markdown source editor fills the remaining height. Use a native Editor with
+A Markdown source editor fills the rest of each note. Use a native Editor with
 13px text, 2px horizontal and 4px vertical padding, an 8px radius and theme
 border/background. Enable Markdown highlighting and soft wrapping; disable line
 numbers and folding. No permanent save indicator or footer. Native toasts report
 errors and delivery results.
 
-All notes replaces the editor with a search field and a scrollable list. Each
+A note with several versions shows a panel above its editor: one button per version by
+time, and Keep the version shown. Edits continue only the version on screen.
+
+All notes replaces the notes with a search field and a scrollable list. Each
 entry shows scope, context label, active/archived/unavailable state, computer,
 date and a short text excerpt. Keep the Back button above the search field.
 
 ## How it behaves
 
 The sidebar follows the current tab or space. Global is one note for this local
-Herdr installation. Hovering the selector shows the context name. Stable IDs,
+Herdr installation. Stable IDs,
 not display names, identify notes; renaming or closing a context preserves text.
 
 Save automatically after edits. Coalesce queued writes to the latest pending
@@ -39,9 +41,9 @@ text. On errors, retain drafts and retry every three seconds; deduplicate repeat
 automatic error toasts. Refresh other-window revisions every ten seconds.
 
 Open offers New tab, Beside and Below in a native popover with a definite 116px
-height. Each opens a pinned copy of the original note and hides the source
-sidebar. Changing tabs does not retarget a pinned note. Switching scope explicitly
-returns to the corresponding current context. Archived notes open pinned.
+height. Each opens the three notes, fixed on the source tab and space, and hides the
+source sidebar. A pinned note opens alone and never changes with the tab. Show current notes
+returns to the current contexts. Archived notes open pinned.
 
 Send the entire note using hc send only after the user chooses Send to agent.
 Tab scope restricts recipients to that tab, Space to that space, and Global

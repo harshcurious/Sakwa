@@ -6,7 +6,7 @@ No platform-specific runtime commands; paths use appHome and portable APIs.
 
 ## Interface
 
-A sidebar editor with Tab / Space / Global selectors, save status, Send to agent,
+A sidebar with stacked Tab, Space and Global editors, save status, Send to agent,
 and All notes. All notes includes active and missing-context notes and preserves
 original context names. Missing contexts never cause deletion. Disconnected
 machines are marked unavailable rather than conclusively archived.
